@@ -1,0 +1,98 @@
+<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>เครื่องตรวจชั้นการตกของราคาสินทรัพย์</title>
+<style>
+:root{--bg:#f3f7f8;--card:#fff;--ink:#12303a;--mut:#56707a;--line:#cfdde1;--acc:#0b6e8a;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#0d2029;--card:#142d38;--ink:#e6f1f4;--mut:#9db8c1;--line:#2b4a56;--acc:#4fc3dd}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Noto Sans Thai",sans-serif}
+main{max-width:860px;margin:auto;padding:16px}h1{font-size:1.6rem;line-height:1.35}h2{font-size:1.15rem;margin-top:28px}
+.p{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+input,textarea,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px;max-width:100%}
+input,textarea{width:100%}button{cursor:pointer}button.m{background:var(--acc);color:var(--card);font-weight:700}
+.w{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.9rem}td,th{border-bottom:1px solid var(--line);padding:6px;text-align:right;white-space:nowrap}
+.n b{display:block;font-size:1.5rem;color:var(--acc)}small{color:var(--mut)}svg{width:100%;height:auto}#err{color:#d9534f;font-weight:700}
+</style></head><body><main>
+<h1>เครื่องตรวจชั้นการตกของราคาสินทรัพย์</h1>
+<p>ดูว่าราคาที่ร่วงในอดีตตกครั้งเดียว หรือตกเป็นชั้น ๆ แต่ละชั้นลึกแค่ไหนและนานกี่เดือน <b>ไม่ใช่การพยากรณ์หรือคำแนะนำการลงทุน</b></p>
+<p><small>วิธีใช้: 1) วางราคาสิ้นเดือน บรรทัดละหนึ่งค่า เรียงจากเก่าไปใหม่ 2) ปรับ r และ θ 3) กด “คำนวณ”</small></p>
+<div class="p">
+<label>ราคาสิ้นเดือน (เช่น 1450.25 หรือ 2012-01,1450.25 ห้ามใส่จุลภาคคั่นหลักพัน)<textarea id="data" rows="6"></textarea></label>
+<label>หรือเลือกไฟล์ CSV <input type="file" id="file" accept=".csv,.txt"></label>
+<div class="g">
+<label>r: เด้งกลับขั้นต่ำเพื่อจบชั้น (%)<input id="r" type="number" step="any"></label>
+<label>θ: ความลึกขั้นต่ำของเหตุการณ์ (%)<input id="th" type="number" step="any"></label>
+<label>เงินลงทุน ณ จุดสูงสุด (บาท)<input id="money" type="number" step="any"></label></div>
+<p><button class="m" id="run">คำนวณ</button> <button id="reset">คืนค่าเริ่มต้น</button> <button id="save">เก็บไว้เปรียบเทียบ</button></p>
+<div id="err" role="alert"></div></div>
+<div id="out">
+<h2>ผลลัพธ์</h2><div class="g n" id="sum"></div>
+<h2>เส้นทางราคา</h2><div class="p" id="chart"></div><small>จุดวงกลมคือจุดต่ำสุดของแต่ละชั้น</small>
+<p id="say"></p>
+<h2>รายละเอียดแต่ละชั้น</h2><div class="w"><table id="legs"></table></div>
+<h2>ถ้าเปลี่ยนเกณฑ์ ผลเปลี่ยนไหม</h2><small>จำนวนชั้นเฉลี่ยต่อเหตุการณ์ (จำนวนเหตุการณ์)</small><div class="w"><table id="sens"></table></div>
+<h2>สถานการณ์ที่เก็บไว้</h2><div class="w"><table id="cmp"></table></div></div>
+<h2>สมมติฐานและข้อจำกัด</h2>
+<ul>
+<li>ชั้นเริ่มจากจุดสูงสุด จบเมื่อราคาเด้งจากจุดต่ำอย่างน้อย r ชั้นใหม่เริ่มเมื่อราคาลงจากยอดเด้งอย่างน้อย d = r/(1+r)</li>
+<li>ความลึกชั้น δ = 1 − ราคาต่ำสุดของชั้น / ราคาเริ่มชั้น ความลึกสะสมเทียบกับจุดสูงสุดของเหตุการณ์</li>
+<li>ระบุชั้นได้หลังเกิดเหตุการณ์แล้วเท่านั้น และราคาสิ้นเดือนมองไม่เห็นการแกว่งระหว่างเดือน</li>
+<li>ค่าเริ่มต้น r = 5%, θ = 5% มาจากงานวิจัย ข้อมูลตัวอย่างและเงินลงทุนเป็นค่าสมมติเพื่อสาธิต</li>
+<li>การทดสอบกับข้อมูลสังเคราะห์กรณีสมจริง (ไม่ใช่ตลาดจริง): ตรวจพบเหตุการณ์จริง 41% นับชั้นถูก 62% ความลึกต่อชั้นคลาดเฉลี่ย 8.4 จุด ตัวเลขนี้วัดเทียบโครงสร้างรายวันที่กำหนดไว้</li>
+<li>ข้อมูลที่คุณใส่ประมวลผลในเครื่องของคุณ ไม่ถูกส่งออก</li></ul>
+<p><small>อ้างอิง: รายงานวิจัย ECON408 บทที่ 1–5 คณะเศรษฐศาสตร์ มหาวิทยาลัยเชียงใหม่<br>ผู้พัฒนา: <span>[ใส่ชื่อของคุณ]</span></small></p>
+</main>
+<script>
+const SAMPLE=[100,108,96,90,97,84,88,80,92,101,110,104,99,103,95,112];
+const $=i=>document.getElementById(i),pc=x=>(x*100).toFixed(1)+'%';
+function analyze(P,r,th){
+const d=r/(1+r),E=[],e9=1e-9;let p=0,i=0;
+while(i<P.length-1){
+ if(P[i]>=P[p])p=i;
+ if(!(p===i&&P[i+1]<P[i])){i++;continue}
+ let down=true,s=p,t=p,H=p,legs=[],j=p+1,open=true;
+ const close=()=>legs.push({s,t,depth:1-P[t]/P[s],cum:1-P[t]/P[p],m:t-s});
+ for(;j<P.length;j++){
+  if(P[j]>=P[p]){open=false;break}
+  if(down){if(P[j]<P[t])t=j;else if(P[j]>=P[t]*(1+r)-e9){close();down=false;H=j}}
+  else{if(P[j]>P[H])H=j;if(P[j]<=P[H]*(1-d)+e9){s=H;t=j;down=true}}
+ }
+ if(down)close();
+ const w=legs.reduce((a,b)=>b.cum>a.cum?b:a);
+ if(w.cum>=th-e9)E.push({p,legs,mdd:w.cum,ttt:w.t-p,open});
+ i=p=Math.min(j,P.length-1);
+}
+return E}
+function parse(txt){
+const L=txt.split(/\r?\n/).map(x=>x.trim()).filter(Boolean),P=[];
+L.forEach((l,k)=>{if(k===0&&!/\d/.test(l))return;
+ const m=l.match(/^(?:(.*[-\/A-Za-zก-๙].*?)[,;\t ]\s*)?(\d+(?:\.\d+)?)$/);
+ if(!m||(m[1]&&/[,;\t]/.test(m[1]))||!(+m[2]>0))throw'อ่านบรรทัดที่ '+(k+1)+' ไม่ได้: ใส่ราคาเป็นตัวเลขมากกว่า 0 และไม่มีจุลภาคคั่นหลักพัน';
+ P.push(+m[2])});
+if(P.length<3)throw'ต้องมีราคาอย่างน้อย 3 เดือน';return P}
+const row=(a,h)=>'<tr>'+a.map(x=>h?`<th>${x}</th>`:`<td>${x}</td>`).join('')+'</tr>';
+let last=null,saved=[];
+function run(){
+try{
+ const P=parse($('data').value),r=+$('r').value/100,th=+$('th').value/100,M=+$('money').value;
+ if(!(r>0&&r<=1))throw'r ต้องมากกว่า 0 และไม่เกิน 100';
+ if(!(th>0&&th<1))throw'θ ต้องมากกว่า 0 และน้อยกว่า 100';
+ if(!(M>0))throw'เงินลงทุนต้องมากกว่า 0';
+ const E=analyze(P,r,th),mdd=Math.max(0,...(()=>{let h=0;return P.map(x=>1-x/(h=Math.max(h,x)))})());
+ const n=E.reduce((a,e)=>a+e.legs.length,0),avg=n?n/E.length:0;
+ const w=E.length?E.reduce((a,b)=>b.mdd>a.mdd?b:a):null;
+ $('err').textContent='';$('out').hidden=false;
+ $('sum').innerHTML=[['ตกลึกสุด (MDD)',pc(mdd)],['เงินที่หายจากจุดสูงสุด',Math.round(M*mdd).toLocaleString()+' บาท'],['เหตุการณ์',E.length],['ชั้นเฉลี่ย',avg.toFixed(1)]].map(([a,b])=>`<div class="p">${a}<b>${b}</b></div>`).join('');
+ $('say').textContent=w?`เหตุการณ์ที่ลึกที่สุดตก ${w.legs.length} ชั้น ถึงจุดต่ำสุดใน ${w.ttt} เดือน เมื่อจบชั้นแรกเกิดความเสียหายแล้ว ${pc(w.legs[0].cum/w.mdd)} ของทั้งหมด${w.open?' และราคายังไม่กลับถึงจุดเดิม':''}`:'ไม่มีเหตุการณ์ที่ลึกถึงเกณฑ์ θ ลองลดค่า θ';
+ const lo=Math.min(...P),hi=Math.max(...P),X=k=>8+k/(P.length-1)*584,Y=v=>210-(v-lo)/(hi-lo||1)*195;
+ $('chart').innerHTML=`<svg viewBox="0 0 600 220" role="img" aria-label="กราฟราคาและชั้นการตก"><polyline fill="none" stroke="var(--mut)" stroke-width="1.5" points="${P.map((v,k)=>X(k)+','+Y(v))}"/>`+E.map(e=>e.legs.map(g=>`<polyline fill="none" stroke="var(--acc)" stroke-width="4" points="${P.slice(g.s,g.t+1).map((v,k)=>X(k+g.s)+','+Y(v))}"/><circle cx="${X(g.t)}" cy="${Y(P[g.t])}" r="5" fill="var(--acc)"/>`).join('')).join('')+'</svg>';
+ $('legs').innerHTML=row(['เหตุการณ์','ชั้น','เดือนที่','ลึกในชั้น','ลึกสะสม','นาน (เดือน)','มูลค่าคงเหลือ (บาท)'],1)+E.map((e,a)=>e.legs.map((g,b)=>row([a+1+(e.open?' (ยังไม่ฟื้น)':''),b+1,`${g.s+1}–${g.t+1}`,pc(g.depth),pc(g.cum),g.m,Math.round(M*(1-g.cum)).toLocaleString()])).join('')).join('');
+ $('sens').innerHTML=row(['r \\ θ','5%','10%','20%'],1)+[3,5,10].map(a=>row([a+'%',...[5,10,20].map(b=>{const S=analyze(P,a/100,b/100);return S.length?(S.reduce((s,e)=>s+e.legs.length,0)/S.length).toFixed(1)+' ('+S.length+')':'–'})])).join('');
+ last=[P.length,r*100,th*100,pc(mdd),E.length,avg.toFixed(1)];
+}catch(x){$('err').textContent=x.message||x;$('out').hidden=true;last=null}
+}
+function table(){$('cmp').innerHTML=saved.length?row(['ชุดที่','เดือน','r %','θ %','MDD','เหตุการณ์','ชั้นเฉลี่ย'],1)+saved.map((s,i)=>row([i+1,...s])).join(''):'<tr><td>กด “เก็บไว้เปรียบเทียบ” แล้วเปลี่ยนข้อมูลหรือเกณฑ์</td></tr>'}
+function reset(){$('data').value=SAMPLE.join('\n');$('r').value=5;$('th').value=5;$('money').value=100000;$('file').value='';saved=[];table();run()}
+$('run').onclick=run;$('reset').onclick=reset;$('save').onclick=()=>{run();if(last){saved.push(last);table()}};
+$('file').onchange=e=>{const f=e.target.files[0];if(f)f.text().then(t=>{$('data').value=t;run()})};
+reset();
+</script></body></html>
